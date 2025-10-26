@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+  <title>Ursinho — coraçõezinhos</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body{height:100%}
+    body{
+      font-family:system-ui, -apple-system, "Segoe UI", Roboto, Arial;
+      background:#071021;color:#fff;
+      -webkit-font-smoothing:antialiased;
+      display:flex;align-items:center;justify-content:center;padding:12px;
+    }
+
+    /* Container principal: esquerda fixa para o ursinho, centro para formação do coração */
+    .wrap{width:100%;max-width:800px;background:linear-gradient(180deg,#06101a,#021018);border-radius:12px;padding:12px;position:relative;overflow:hidden}
+    .row{display:flex;align-items:flex-start;gap:12px}
+    .left{
+      flex:0 0 96px; /* largura fixa pequena */
+      display:flex;flex-direction:column;align-items:flex-start;gap:8px;
+    }
+    /* Ursinho pequeno e sempre visível */
+    .bear{
+      width:84px;height:84px;border-radius:12px;overflow:hidden;background:#071018;
+      display:flex;align-items:center;justify-content:center;box-shadow:0 10px 30px rgba(0,0,0,.6);
+      border:1px solid rgba(255,255,255,.03);
+      position:relative;cursor:pointer;
+    }
+    .bear img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+
+    /* centro onde o coração faz o shape */
+    .stage{
+      flex:1;min-height:360px;position:relative;display:flex;align-items:center;justify-content:center;
+    }
+
+    /* camada absoluta para partículas */
+    .particles{
+      position:absolute;inset:0;pointer-events:none;z-index:40;
+    }
+
+    /* cada partícula é um SVG de coração */
+    .particle{position:absolute;width:20px;height:20px;will-change:transform,opacity;z-index:45;opacity:0}
+
+    /* SVG coração grande que aparece quando terminar */
+    .big-heart{
+      position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.6);opacity:0;z-index:42;
+      pointer-events:none;filter:drop-shadow(0 20px 40px rgba(0,0,0,.6));
+    }
+
+    /* mensagem e botão */
+    .message{position:absolute;left:50%;transform:translateX(-50%);bottom:14px;text-align:center;opacity:0;z-index:43}
+    .message .text{font-weight:700;color:#ffccd5;margin-bottom:8px}
+    .btn{display:inline-block;padding:10px 16px;border-radius:999px;background:#ff5670;color:#fff;font-weight:800;cursor:pointer}
+
+    /* responsivo */
+    @media (max-width:420px){
+      .wrap{padding:10px}
+      .stage{min-height:320px}
+      .bear{width:72px;height:72px}
+      .particle{width:18px;height:18px}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap" role="main">
+    <div class="row">
+      <div class="left">
+        <div id="bear" class="bear" role="button" tabindex="0" aria-label="Ursinho — toque para atirar">
+          <!-- start: imagem estática; no toque trocaremos o `src` para o GIF -->
+          <img id="bearImg" src="ursinho.jpg" alt="Ursinho">
+        </div>
+      </div>
+
+      <div class="stage" id="stage" aria-live="polite" aria-atomic="true">
+        <div id="particles" class="particles" aria-hidden="true"></div>
+
+        <!-- coração grande que surge ao final -->
+        <svg id="bigHeart" class="big-heart" width="260" height="260" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M23.6 4.4c-2.1 0-3.9 1.2-4.6 2.9-.7-1.7-2.5-2.9-4.6-2.9C9.1 4.4 7 6.5 7 9.2c0 5.5 8.1 12.1 8.9 12.7.2.2.5.3.8.3.3 0 .6-.1.8-.3.8-.6 8.9-7.2 8.9-12.7 0-2.7-2.1-4.8-4.6-4.8z" fill="#ff4b6b"/>
+        </svg>
+
+        <div id="message" class="message" aria-hidden="true">
+          <div class="text">Ops, esses tiros se transformaram em algo sobre você.</div>
+          <div class="btn" id="btn">Aperte aqui</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* --- CONFIG --- */
+const STATIC = 'ursinho.jpg'
+const GIF = 'atirando.gif'
+const COLS = 9
+const ROWS = 7
+const DELAY = 80   // intervalo entre cada coração (ms) — aumenta para ficar mais lento
+const MIN_DUR = 900
+const MAX_DUR = 1400
+const PARTICLE_BASE = 20 // px
+/* -------------- */
+
+const bear = document.getElementById('bear')
+const bearImg = document.getElementById('bearImg')
+const particlesLayer = document.getElementById('particles')
+const stage = document.getElementById('stage')
+const bigHeart = document.getElementById('bigHeart')
+const message = document.getElementById('message')
+const btn = document.getElementById('btn')
+
+let started = false
+
+// garante preload (avisos no console se faltar arquivo)
+function preload(src){
+  const i = new Image()
+  i.onload = ()=> console.log('ok', src)
+  i.onerror = ()=> console.warn('arquivo não encontrado:', src)
+  i.src = src
+}
+preload(STATIC); preload(GIF)
+
+// calcula origem diretamente do elemento <img> (assim garante que corações saiam do GIF correto)
+function getOrigin(){
+  const r = bearImg.getBoundingClientRect()
+  return {
+    x: r.left + r.width/2 + (window.pageXOffset || 0),
+    y: r.top + r.height/2 + (window.pageYOffset || 0)
+  }
+}
+
+// gera pontos em forma de coração (parametrizado)
+function generateTargets(cols, rows){
+  const rect = stage.getBoundingClientRect()
+  const cx = rect.left + rect.width/2 + (window.pageXOffset || 0)
+  const cy = rect.top + rect.height/2 + (window.pageYOffset || 0)
+  const minDim = Math.min(rect.width, rect.height)
+  const scale = minDim * 0.04
+
+  const arr = []
+  for(let ry=0; ry<rows; ry++){
+    const radial = 1 - (ry / Math.max(1, rows-1))
+    for(let cxIdx=0; cxIdx<cols; cxIdx++){
+      const t = -Math.PI + (cxIdx / Math.max(1, cols-1)) * 2 * Math.PI
+      const xBase = 16 * Math.pow(Math.sin(t), 3)
+      const yBase = 13 * Math.cos(t) - 5*Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t)
+      const x = (cx + xBase * scale * radial)
+      const y = (cy - yBase * scale * radial)
+      arr.push({x,y,radial,angle:Math.atan2(yBase,xBase)})
+    }
+  }
+  // ordenar para montagem bonita (externo->interno)
+  arr.sort((a,b)=>{
+    if(Math.abs(b.radial - a.radial) > 1e-6) return b.radial - a.radial
+    return a.angle - b.angle
+  })
+  return arr.map(p=>({x:p.x,y:p.y}))
+}
+
+// cria elemento de partícula (svg)
+function makeParticle(size=20, color='#ff7a8b'){
+  const el = document.createElement('div')
+  el.className = 'particle'
+  el.style.width = size + 'px'
+  el.style.height = size + 'px'
+  el.innerHTML = `<svg viewBox="0 0 24 24" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M12 21s-7.5-4.5-9.2-7.2C.9 10.7 3.1 6 7 5.2 9.1 4.7 11.1 5.6 12 7c.9-1.4 2.9-2.3 5-1.8 3.9.8 6.1 5.5 4.2 8.6C19.5 16.5 12 21 12 21z" fill="${color}"/></svg>`
+  return el
+}
+
+// cubic bezier helper
+function cubic(t,p0,p1,p2,p3){
+  const u = 1-t, tt = t*t, uu = u*u, uuu = uu*u, ttt = tt*t
+  return {
+    x: uuu*p0.x + 3*uu*t*p1.x + 3*u*tt*p2.x + ttt*p3.x,
+    y: uuu*p0.y + 3*uu*t*p1.y + 3*u*tt*p2.y + ttt*p3.y
+  }
+}
+
+// anima uma partícula
+function animateParticle(el, from, to, delay, duration, idx){
+  el.style.position = 'absolute'
+  el.style.left = (from.x - el.offsetWidth/2) + 'px'
+  el.style.top = (from.y - el.offsetHeight/2) + 'px'
+  el.style.opacity = 0
+  particlesLayer.appendChild(el)
+
+  const cp1 = { x: from.x + (to.x - from.x)*0.25 + (Math.random()*60 - 30), y: from.y - (80 + Math.random()*60) }
+  const cp2 = { x: from.x + (to.x - from.x)*0.6 + (Math.random()*40 - 20), y: to.y - (20 + Math.random()*20) }
+  const start = performance.now() + delay
+
+  function frame(now){
+    if(now < start){ requestAnimationFrame(frame); return }
+    const t = Math.min(1, (now - start)/duration)
+    const ease = 1 - Math.pow(1 - t, 4)
+    const p = cubic(ease, from, cp1, cp2, to)
+    el.style.left = (p.x - el.offsetWidth/2) + 'px'
+    el.style.top  = (p.y - el.offsetHeight/2) + 'px'
+    el.style.transform = `scale(${0.6 + 0.8 * ease}) rotate(${(1-ease)*(idx%6 - 3)*10}deg)`
+    el.style.opacity = 0.12 + 0.88 * ease
+    if(t < 1) requestAnimationFrame(frame)
+    else {
+      el.style.left = (to.x - el.offsetWidth/2) + 'px'
+      el.style.top  = (to.y - el.offsetHeight/2) + 'px'
+      el.style.transform = 'scale(1) rotate(0deg)'
+      el.style.opacity = 1
+    }
+  }
+  requestAnimationFrame(frame)
+}
+
+// sequência principal
+function start(){
+  if(started) return
+  started = true
+
+  // troca imagem para GIF
+  bearImg.src = GIF
+  bearImg.alt = 'Ursinho atirando'
+
+  // origem a partir da imagem (garante que seja do GIF)
+  const origin = getOrigin()
+  const targets = generateTargets(COLS, ROWS)
+
+  // limpa camada
+  particlesLayer.innerHTML = ''
+
+  // criar e animar partículas
+  for(let i=0;i<targets.length;i++){
+    const size = (i % 11 === 0) ? PARTICLE_BASE + 6 : (i % 5 === 0 ? PARTICLE_BASE + 2 : PARTICLE_BASE)
+    const p = makeParticle(size, '#ff6b7a')
+    // medição para garantir offsetWidth
+    particlesLayer.appendChild(p)
+    const dummy = p.offsetWidth
+    p.remove()
+
+    const delay = i * DELAY
+    const dur = MIN_DUR + Math.floor(Math.random() * (MAX_DUR - MIN_DUR))
+    animateParticle(p, origin, targets[i], delay, dur, i)
+  }
+
+  // quando terminar, mostra o grande coração e o texto
+  const finish = targets.length * DELAY + MAX_DUR + 300
+  setTimeout(()=>{
+    bigHeart.style.transition = 'transform 800ms cubic-bezier(.2,.9,.2,1), opacity 600ms ease'
+    bigHeart.style.transform = 'translate(-50%,-50%) scale(1)'
+    bigHeart.style.opacity = 1
+
+    message.style.transition = 'opacity 600ms ease, transform 600ms cubic-bezier(.2,.9,.2,1)'
+    message.style.opacity = 1
+    // volta para a imagem estática depois
+    setTimeout(()=>{ bearImg.src = STATIC; bearImg.alt = 'Ursinho'; }, 1200)
+  }, finish)
+}
+
+// detectar clique/toque/tecla (suporte robusto mobile)
+function bind(el, fn){
+  el.addEventListener('click', fn)
+  el.addEventListener('touchstart', fn, {passive:true})
+  el.addEventListener('pointerup', fn)
+  el.addEventListener('keydown', (e)=>{ if(e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn() } })
+}
+bind(bear, start)
+
+btn.addEventListener('click', ()=> window.location.href = 'texto.html')
+btn.addEventListener('keydown', (e)=>{ if(e.key==='Enter'||e.key===' ') window.location.href='texto.html' })
+
+// se o usuário rotacionar/trocar tamanho, recalcular (opcional)
+window.addEventListener('orientationchange', ()=>{ started = false; particlesLayer.innerHTML=''; bigHeart.style.opacity = 0; message.style.opacity = 0 })
+</script>
+</body>
+</html>

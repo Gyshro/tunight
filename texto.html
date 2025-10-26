@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bixinho atirador de letras</title>
+<style>
+  body {
+    margin:0;
+    font-family: 'Inter', sans-serif;
+    background: linear-gradient(180deg,#050617,#07101a);
+    color:white;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:flex-start;
+    height:100vh;
+    overflow:hidden;
+  }
+  .topo {
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding:10px;
+  }
+  .bixinho {
+    width:80px;
+    height:80px;
+    cursor:pointer;
+  }
+  .texto-area {
+    position:relative;
+    width:90%;
+    max-width:500px;
+    flex:1;
+    background:rgba(255,255,255,0.04);
+    border-radius:12px;
+    padding:16px;
+    overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
+  }
+  .texto-final {
+    white-space:pre-wrap;
+    line-height:1.5;
+    font-size:18px;
+    color:white;
+    visibility:hidden;
+  }
+  .letra {
+    position:absolute;
+    color:white;
+    font-weight:bold;
+    pointer-events:none;
+    z-index:20;
+    text-shadow:0 0 8px rgba(255,255,255,0.6);
+  }
+</style>
+</head>
+<body>
+  <div class="topo">
+    <img id="bixinho" class="bixinho" src="bixinho.gif" alt="bixinho">
+    <div>
+      <strong>Bixinho atirador</strong><br>
+      <small>Toque para começar</small>
+    </div>
+  </div>
+
+  <div id="textoArea" class="texto-area">
+    <div id="textoFinal" class="texto-final"></div>
+  </div>
+
+<script>
+const texto = `bom....kkkkkkkkk oi, nao liga pra musica nao ta. eu gosto de pensar em ti como poesia, que cê me lembra advérbio de intensidade. porque é muito, bastante, pouco demais e... e é como um tiro! um turbilhão, e nesse turbilhão eu tenho pavor de você não entender o que eu digo porque eu sei que eu digo de menos e demais. literalmente uma metralhadora que é sempre interpretado maior do que se é, é sempre muito bastante, pouco, demais. me contaram sempre muito do bastante de pouco que você costumava sentir. mas pouco me interessa seus poucos na verdade, eu não quero que ache que sou alguém que não entende o  mundo, eu estudei muito advérbios na escola e eu sempre odiei a palavra ''demais''. demais, demais, demais..., DEMAIS, DEMAIS, DEMAIS... eu sempre acreditei que eu seria bom se eu conseguisse explicar tudo com muito pouco, mas então eu procedo como essa metralhadora que você tá vendo. achava palavras um desperdício se é que me entende, eu preferia mil vezes olhares cruzados, por horas e horas e eu nunca gostei de quem esperava que eu desse muito, eu tenho conflitos com o bastante , mas eu sinto saudades sinceras de ser sempre o bastante. nem muito do nosso pouco, muito mais do nosso quase, mas não se engane nesse tanto eu não entendo de verbos quando juntos. muito, bastante , pouco demais, a minha cabeça não assimila inconstância e por isso eu sigo te bombardeando de detalhes sobre você, porque eu preciso te DAR UM TIRO, não como uma bala mas um tiro de apreciação sempre. talvez isso seja até perigoso, eu não quero que uma letra voe por aí e se estabaque na sua cabeça, ou um coração se dispare bem no seu nariz e você faça um procedimento pra ficar igual o michael jackson. mas deixo dito que eu gostei muito de você, e eu gosto muito de você porque você é uma metralhada de coisas boas, e que dessa vez a minha bala perdida foi não ter te acertado em cheio mais vezes quando eu pude. afinal, eu sempre entendi muito de advérbio mas pouco da imensidão do que você é, tanto que minhas munições parecem acabar. e espero que goste muito da intensidade, porque pouco eu gosto de não disperdiçar todas essas munições em você. em todo caso de pouco eu tenho de muito, e você é sempre tão bastante que você sequer pode imaginar do quanto tudo parece pouco do que eu faço. afinal, eu sempre sinto o advérbio de intensidade enorme sobre a magnetude de você.`;
+
+const bixinho = document.getElementById('bixinho');
+const textoFinal = document.getElementById('textoFinal');
+const textoArea = document.getElementById('textoArea');
+let tocando = false;
+let musica;
+
+// cria uma letra visível
+function criarLetra(ch,x,y){
+  const el = document.createElement('div');
+  el.textContent = ch;
+  el.className = 'letra';
+  el.style.left = x+'px';
+  el.style.top = y+'px';
+  document.body.appendChild(el);
+  return el;
+}
+
+// anima cada letra
+function animarLetra(el,from,to,dur,callback){
+  const start = performance.now();
+  function frame(now){
+    const t = Math.min(1,(now-start)/dur);
+    const ease = 1-Math.pow(1-t,3);
+    el.style.left = (from.x+(to.x-from.x)*ease)+'px';
+    el.style.top = (from.y+(to.y-from.y)*ease)+'px';
+    el.style.opacity = t<0.1?t*10:1-t*0.2;
+    if(t<1) requestAnimationFrame(frame);
+    else {
+      el.remove();
+      callback();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+// início da animação
+function iniciar(){
+  if(tocando) return;
+  tocando = true;
+
+  // tocar música
+  musica = new Audio('msc.mp3');
+  musica.loop = true;
+  musica.play().catch(()=>console.warn('Falha ao tocar msc.mp3'));
+
+  textoFinal.style.visibility = 'visible';
+  textoFinal.textContent = texto;
+  const spans = [];
+  textoFinal.innerHTML = '';
+  for(const ch of texto){
+    const span = document.createElement('span');
+    span.textContent = ch;
+    span.style.opacity='0';
+    textoFinal.appendChild(span);
+    spans.push(span);
+  }
+
+  const origem = bixinho.getBoundingClientRect();
+  const startX = origem.left + origem.width/2;
+  const startY = origem.top + origem.height/2;
+
+  let delay = 0;
+  spans.forEach((span,i)=>{
+    if(span.textContent===' '||span.textContent==='\n'){return;}
+    const alvo = span.getBoundingClientRect();
+    const endX = alvo.left + alvo.width/2;
+    const endY = alvo.top + alvo.height/2;
+
+    setTimeout(()=>{
+      const letraEl = criarLetra(span.textContent,startX,startY);
+      // velocidade um pouco mais rápida agora
+      animarLetra(letraEl,{x:startX,y:startY},{x:endX,y:endY},1200+Math.random()*400,()=>{
+        span.style.opacity='1';
+      });
+    },delay);
+    delay += 100; // velocidade ajustada (ligeiramente mais rápida)
+  });
+}
+
+bixinho.addEventListener('click',iniciar);
+bixinho.addEventListener('touchstart',iniciar,{passive:true});
+</script>
+</body>
+</html>
